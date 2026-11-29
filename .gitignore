@@ -1,0 +1,15 @@
+# 本机私有配置（含绝对路径，绝不提交）
+twin/config.ps1
+
+# 运行产物
+*.png
+*.jpg
+*.log
+*-status.txt
+twin/twin-session3-shot.png
+
+# 系统/编辑器
+Thumbs.db
+desktop.ini
+.vscode/
+.DS_Store
