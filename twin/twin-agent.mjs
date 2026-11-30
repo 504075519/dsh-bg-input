@@ -15,10 +15,17 @@ const START = Date.now();
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PS = path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const RUNNER = path.join(DIR, 'runner.ps1');
+const REALINPUT = path.join(DIR, 'realinput.ps1');
 const SHOT_PS = path.join(DIR, 'twin-shot.ps1');
 const SHOT_PNG = path.join(DIR, 'twin-session3-shot.png');
 
-const ACTIONS = new Set(['windows', 'fg', 'shot', 'click', 'key', 'text', 'minimize', 'restore', 'elements', 'invoke']);
+// 合成消息（PostMessage）对微信 Qt 自绘等界面无效；real* 走 mouse_event/keybd_event 真输入。
+const ACTIONS = new Set([
+  'windows', 'fg', 'shot', 'click', 'key', 'text', 'minimize', 'restore', 'elements', 'invoke',
+  'realfocus', 'realclick', 'realdblclick', 'realrclick', 'realkey', 'realcombo', 'realtext',
+]);
+// 这些动作交给 realinput.ps1，而不是 runner.ps1。
+const REAL_ACTIONS = new Set(['realfocus', 'realclick', 'realdblclick', 'realrclick', 'realkey', 'realcombo', 'realtext']);
 
 function json(res, obj, code = 200) {
   res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -74,6 +81,23 @@ function actArgs(action, b) {
   return argv;
 }
 
+// real* 动作 → realinput.ps1 参数。Action 去掉 real 前缀（realfocus→focus 等）。
+const REAL_ACTION_NAME = {
+  realfocus: 'focus', realclick: 'click', realdblclick: 'dblclick', realrclick: 'rclick',
+  realkey: 'key', realcombo: 'combo', realtext: 'text',
+};
+function realArgs(action, b) {
+  const argv = ['-Action', REAL_ACTION_NAME[action] || action];
+  const add = (flag, v) => { if (v !== undefined && v !== null && v !== '') argv.push(flag, String(v)); };
+  add('-Hwnd', Number(b.hwnd) || 0);
+  add('-X', Number(b.x) || 0);
+  add('-Y', Number(b.y) || 0);
+  add('-Key', b.key);
+  add('-Text', b.text);
+  add('-CodePoints', b.codePoints); // 十六进制码点，逗号分隔，避免 GBK 丢中文
+  return argv;
+}
+
 function parseRunner(out) {
   const t = (out || '').trim();
   try { return JSON.parse(t); } catch { return { ok: false, raw: t.slice(0, 500) }; }
@@ -98,7 +122,8 @@ const server = http.createServer(async (req, res) => {
       try { b = JSON.parse(await readBody(req) || '{}'); } catch { return json(res, { ok: false, error: 'bad json' }, 400); }
       const action = String(b.action || '');
       if (!ACTIONS.has(action)) return json(res, { ok: false, error: 'bad action: ' + action }, 400);
-      const r = await psFile(RUNNER, actArgs(action, b));
+      const isReal = REAL_ACTIONS.has(action);
+      const r = await psFile(isReal ? REALINPUT : RUNNER, isReal ? realArgs(action, b) : actArgs(action, b));
       if (!r.ok) return json(res, { ok: false, error: r.error || 'spawn failed' });
       return json(res, parseRunner(r.stdout));
     }

@@ -16,7 +16,10 @@ const RUNNER = path.join(MODULE_DIR, 'runner.ps1');
 const PS = path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const SHOT_FILE = path.join(os.tmpdir(), 'bg-input-shot.png');
 
-const ACTIONS = new Set(['windows', 'fg', 'shot', 'click', 'key', 'text', 'minimize', 'restore', 'elements', 'invoke']);
+const ACTIONS = new Set([
+  'windows', 'fg', 'shot', 'click', 'key', 'text', 'minimize', 'restore', 'elements', 'invoke',
+  'realfocus', 'realclick', 'realdblclick', 'realrclick', 'realkey', 'realcombo', 'realtext',
+]);
 
 // 转发到 session3 的 twin-agent。GET 直接透传，POST 把 body 原样转过去。
 function forwardTwin(req, res, targetPath) {

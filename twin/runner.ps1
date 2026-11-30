@@ -11,12 +11,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-# SYSTEM 子进程继承的 TEMP 指向 C:\Windows\Temp，用户身份无写权限，Add-Type 编译 C# 会失败
-$userTmp = Join-Path $env:LOCALAPPDATA 'Temp'
-if(-not $userTmp -or -not (Test-Path $userTmp)){
-  $userTmp = [IO.Path]::GetTempPath()   # 交给系统解析，不写死任何用户路径
-  if(-not (Test-Path $userTmp)){ New-Item -ItemType Directory -Force -Path $userTmp | Out-Null }
-}
+# Child-session agent is launched by SYSTEM via CreateProcessAsUser and inherits TEMP=C:\Windows\Temp.
+# The user has no write access there, so Add-Type C# compilation (.cs temp files) fails.
+# Resolve the real user profile and point TEMP/TMP at its AppData\Local\Temp.
+$userProfile = [Environment]::GetFolderPath('UserProfile')
+if(-not $userProfile){ $userProfile = $env:USERPROFILE }
+$userTmp = Join-Path $userProfile 'AppData\Local\Temp'
+if(-not (Test-Path $userTmp)){ New-Item -ItemType Directory -Force -Path $userTmp | Out-Null }
 $env:TEMP = $userTmp; $env:TMP = $userTmp
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName UIAutomationClient
@@ -63,7 +64,7 @@ public class Bgi {
 '@
 if(-not ('Bgi' -as [type])) { Add-Type -TypeDefinition $CSharp }
 
-# 前台守护：记录操作前的前台，所有出口都把焦点还给它
+# Foreground guard: record the foreground before acting, restore it on every exit.
 $origFg = [Bgi]::GetForegroundWindow()
 
 function Restore-Fg {
@@ -181,7 +182,7 @@ try {
 
     'restore' {
       if($Hwnd -eq 0){ Fail 'hwnd required' }
-      [Bgi]::ShowWindow($h,9)|Out-Null   # SW_RESTORE（会激活目标，随后 Restore-Fg 把焦点还给原前台）
+      [Bgi]::ShowWindow($h,9)|Out-Null   # SW_RESTORE activates target; Restore-Fg gives focus back
       Start-Sleep -Milliseconds 150
       Finish @{ ok=$true; action=$Action }
     }

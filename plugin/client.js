@@ -65,6 +65,10 @@ window.__ModuleLoader__.load({
     function twinPost(sub, body) {
       return twinApi(sub, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
     }
+    // 中文走码点，避免 GBK 链路把 unicode 参数变成 ????
+    function codePoints(s) {
+      return Array.from(String(s || '')).map(c => c.codePointAt(0).toString(16)).join(',');
+    }
 
     function TwinIcon(props) {
       const size = props && props.size ? props.size : 20;
@@ -81,7 +85,9 @@ window.__ModuleLoader__.load({
 
     function TwinPanel() {
       const [online, setOnline] = useState(false);
+      const [sid, setSid] = useState('');
       const [info, setInfo] = useState('');
+      const [realText, setRealText] = useState('');
       const [shot, setShot] = useState('');
       const [wins, setWins] = useState([]);
       const [hwnd, setHwnd] = useState('');
@@ -97,6 +103,7 @@ window.__ModuleLoader__.load({
         try {
           const r = await twinApi('/ping');
           setOnline(!!r.ok);
+          setSid(r.ok && r.sessionId ? String(r.sessionId) : '');
           setInfo(r.ok ? ('分身 session ' + r.sessionId + '，agent pid ' + r.pid) : '');
         } catch (e) { setOnline(false); }
       };
@@ -129,7 +136,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'bg-wrap' },
           h('div', { className: 'bg-head' },
             h('h1', { className: 'bg-title' }, '桌面分身'),
-            h('span', { className: 'bg-badge' }, online ? '● 已连接 session 3' : '○ 分身未就绪'),
+            h('span', { className: 'bg-badge' }, online ? ('● 已连接 session ' + (sid || '?')) : '○ 分身未就绪'),
           ),
           h('div', { className: 'bg-muted' },
             '软件在独立桌面会话里跑，画面能截、图像识别能用，完全不碰你现在的屏幕和键鼠。',
@@ -178,6 +185,27 @@ window.__ModuleLoader__.load({
               h('input', { className: 'bg-input grow', value: key, onChange: e => setKey(e.target.value), placeholder: 'tab / enter / 0x0D' }),
               h('button', { className: 'bg-btn', disabled: busy, onClick: () => doAct({ action: 'key', key }, '已发按键 ' + key) }, '发按键'),
               h('button', { className: 'bg-btn', disabled: busy, onClick: () => doAct({ action: 'elements' }, '已读元素（见下方端口返回）') }, '读元素'),
+            ),
+          ),
+
+          h('div', { className: 'bg-card' },
+            h('div', { className: 'bg-row' },
+              h('h2', { className: 'bg-sec' }, '真输入（对微信等自绘界面有效）'),
+            ),
+            h('div', { className: 'bg-muted' }, '合成消息对 Qt 自绘界面无效；真输入用 mouse_event / keybd_event。会短暂把目标窗口提到分身前台，不碰你主桌面。'),
+            h('div', { className: 'bg-row' },
+              h('button', { className: 'bg-btn', disabled: busy, onClick: () => doAct({ action: 'realfocus' }, '已聚焦目标窗口') }, '聚焦'),
+              h('button', { className: 'bg-btn', disabled: busy, onClick: () => doAct({ action: 'realclick', x: Number(x), y: Number(y) }, '真点击 ' + x + ',' + y) }, '真点击'),
+              h('button', { className: 'bg-btn', disabled: busy, onClick: () => doAct({ action: 'realdblclick', x: Number(x), y: Number(y) }, '真双击') }, '真双击'),
+            ),
+            h('div', { className: 'bg-row' },
+              h('input', { className: 'bg-input grow', value: realText, onChange: e => setRealText(e.target.value), placeholder: '要输入的文字（含中文）' }),
+              h('button', { className: 'bg-btn primary', disabled: busy, onClick: () => doAct({ action: 'realtext', codePoints: codePoints(realText) }, '已输入：' + realText) }, '输入文字'),
+            ),
+            h('div', { className: 'bg-row' },
+              h('input', { className: 'bg-input grow', value: key, onChange: e => setKey(e.target.value), placeholder: 'enter / tab / ctrl+v' }),
+              h('button', { className: 'bg-btn', disabled: busy, onClick: () => doAct({ action: 'realkey', key }, '真按键 ' + key) }, '真按键'),
+              h('button', { className: 'bg-btn', disabled: busy, onClick: () => doAct({ action: 'realcombo', key }, '真组合键 ' + key) }, '组合键'),
             ),
           ),
 
