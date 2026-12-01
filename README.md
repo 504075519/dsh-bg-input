@@ -7,7 +7,7 @@
 
 > 本机自用工具的整理版。Windows 11、PowerShell 5.1、DSH 自带 Node 上验证通过。涉及 SYSTEM 计划任务、`CreateProcessAsUser`、RDP ActiveX，需要管理员权限（静默提权），只在自己的机器上用。
 >
-> 当前版本 **v1.2.0**（见 `plugin/package.json` 与 `CHANGELOG.md`）。
+> 当前版本 **v1.3.0**（见 `plugin/package.json` 与 `CHANGELOG.md`）。
 
 ## 目录结构
 
@@ -32,6 +32,8 @@
 │  ├─ run-system.ps1            # 通用 SYSTEM 启动器（一次性计划任务）
 │  ├─ launch-app-session.ps1    # 在指定子会话用该用户完整环境启动任意 exe
 │  ├─ launch-app-args.example.txt # 上面那个脚本的参数文件模板
+│  ├─ twin-session-guard.ps1    # RDP 宿主守护：宿主掉了自动重连、窗口常驻最小化
+│  ├─ twin-install-session-guard.ps1 # 安装/卸载宿主守护计划任务
 │  ├─ logoff-fast.ps1           # 不挂起地注销残留子会话
 │  ├─ restart-term.ps1          # 复位 TermService（连续开关卡住时用）
 │  └─ cleanup.ps1               # 停进程 + 注销分身
@@ -172,12 +174,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\launch-app-s
 
 > 微信这类单实例程序若主桌面已开着，分身里直接启动会被转发过去。先确认主桌面那边没抢着实例，或先关掉再在分身里拉起。
 
-可选：装 5 分钟看门狗自动补拉（只适用于自动探测得到的子会话）：
+两个看门狗，装的都是 5 分钟计划任务，各管一层：
 
 ```powershell
+# 宿主守护（推荐）：TwinSession.exe 掉了自动重连，RDP 窗口保持最小化，不抢前台
+# 安装是一次性 UAC；之后每 5 分钟在交互用户的最高权限令牌下静默运行，无需密码
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\twin-install-session-guard.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\twin-install-session-guard.ps1 -Uninstall
+
+# agent 看门狗：分身还在、但 twin-agent 掉了就重拉（只适用于自动探测得到的子会话）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File twin\twin-install-watchdog.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File twin\twin-install-watchdog.ps1 -Uninstall
 ```
+
+> 宿主守护只补 RDP 宿主进程（`TwinSession.exe`）。它死后子会话和 agent 往往还活着，只是画面没宿主渲染；守护重连后会记下当时的前台窗口并还回去，不硬编码任何应用标题。若 TermService 栈坏了要先用 `restart-term.ps1` 复位。
 
 ## 自定义
 

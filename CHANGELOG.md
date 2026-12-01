@@ -2,6 +2,17 @@
 
 版本号写在 `plugin/package.json` 的 `version` 字段。仓库按语义化版本：新增功能升 minor，修 bug 升 patch。
 
+## v1.3.0 — 2026-12-01
+
+补上 RDP 宿主的看门狗。之前 agent 有 `twin-watchdog.ps1` 自动补拉，但造会话的 `TwinSession.exe` 宿主进程没有守护——宿主一旦被外部强杀/崩溃，子会话和 agent 还在、前台也没被抢，却没人渲染 RDP 画面，只能手工重建 connect。这次把这一层补上。
+
+**新增（twinsession/）**
+- `twin-session-guard.ps1`：RDP 宿主守护。每次运行先看 `TwinSession.exe` 在不在：在就把它的窗口保持最小化（不挡用户）；不在就调 `rebuild-elevated.ps1` 重连，并在重建前记住当前前台窗口、重建后还回去（不硬编码任何应用标题），守住「不抢前台」。`-CheckOnly` 只检查不重建。
+- `twin-install-session-guard.ps1`：安装/卸载宿主守护的 5 分钟计划任务。安装需一次性 UAC 提权；任务用 `/IT`（交互令牌，免存密码）+ `/RL HIGHEST`（无需 UAC 的最高权限）在交互用户会话里静默运行，因为 WTS/RDP COM 要真实桌面、SYSTEM 会话跑不了。`-Uninstall` 卸载。
+
+**文档**
+- README 更新当前版本到 v1.3.0，目录树补两个新脚本，「看门狗」段落改成宿主守护 + agent 看门狗两层，说明各自管什么、前台如何归还。
+
 ## v1.2.0 — 2026-12-01
 
 本次更新。把实战里反复验证过的三个通用脚本收进发布包，并修正 README 里 TwinSession 命令的路径错误。
