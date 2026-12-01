@@ -17,3 +17,5 @@ Thumbs.db
 desktop.ini
 .vscode/
 .DS_Store
+# 编辑前的时间戳备份
+*.bak-2026*

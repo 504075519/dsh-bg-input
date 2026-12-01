@@ -6,6 +6,8 @@
 - **桌面分身**：用 Windows 原生 child session 在独立桌面里跑程序，画面能截图、能喂图像识别，完全不碰当前屏幕和键鼠。自带 `TwinSession` 工具从零造会话并连接，**不依赖 BetterGI**。
 
 > 本机自用工具的整理版。Windows 11、PowerShell 5.1、DSH 自带 Node 上验证通过。涉及 SYSTEM 计划任务、`CreateProcessAsUser`、RDP ActiveX，需要管理员权限（静默提权），只在自己的机器上用。
+>
+> 当前版本 **v1.2.0**（见 `plugin/package.json` 与 `CHANGELOG.md`）。
 
 ## 目录结构
 
@@ -25,6 +27,11 @@
 │  ├─ TwinSession.exe           # 编译产物（可用 build.ps1 重建）
 │  ├─ build.ps1                 # 用 .NET Framework csc 编译
 │  ├─ run-user.ps1              # 在交互会话 session 1 的 admin 上下文运行
+│  ├─ rebuild-elevated.ps1      # 重造分身：清 MOTW 弹窗 + 绕过它启动 connect
+│  ├─ restore-fg-elevated.ps1   # 最小化 RDP 窗口 + 把 Harness 切回前台
+│  ├─ run-system.ps1            # 通用 SYSTEM 启动器（一次性计划任务）
+│  ├─ launch-app-session.ps1    # 在指定子会话用该用户完整环境启动任意 exe
+│  ├─ launch-app-args.example.txt # 上面那个脚本的参数文件模板
 │  ├─ logoff-fast.ps1           # 不挂起地注销残留子会话
 │  ├─ restart-term.ps1          # 复位 TermService（连续开关卡住时用）
 │  └─ cleanup.ps1               # 停进程 + 注销分身
@@ -70,11 +77,18 @@
 
 ```powershell
 # 编译（改过 .cs 后）
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File twin\build.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\build.ps1
 
 # 查状态 / 造并连接分身（自提权，UAC 一次）
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File twin\run-user.ps1 -Cmd status
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File twin\run-user.ps1 -Cmd connect -NoWait
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\run-user.ps1 -Cmd status
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\run-user.ps1 -Cmd connect -NoWait
+```
+
+机器重启后重建、或遇到「打开文件 / 安全警告」弹窗挡住 connect 时，改用：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\rebuild-elevated.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\restore-fg-elevated.ps1
 ```
 
 `connect` 成功后日志（`twinsession/twinsession.log`）出现 `READY childSid=N connected=1`，N 就是子会话 id。connect 进程**必须常驻**——RDP 连接是进程内 COM 控件，进程退出连接就断、会话变 disconnected。启动瞬间 RDP 窗口会 `Activate()` 置前一次，这是 ActiveX 机制；随后把用户窗口切回即可，分身内键鼠不碰主桌面。
@@ -123,10 +137,10 @@ plugin_manager(action=install_bundle, target=<绝对路径>/dsh-bg-input-publish
 
 ```powershell
 # 先编译（仓库已带编译好的 exe，改过源码才需要重建）
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File twin\build.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\build.ps1
 
 # 造会话并连接，拿到日志里的 childSid=N
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File twin\run-user.ps1 -Cmd connect -NoWait
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\run-user.ps1 -Cmd connect -NoWait
 ```
 
 前置条件：TermService 的 `ServiceDll` 是原生的 `C:\Windows\System32\termsrv.dll`（若之前装过 RDP Wrapper 之类把它改成 `rdpwrap.dll`，先用 `restart-term.ps1` 或手动还原）；RDP 未被精简；当前账户有密码或有 `cmdkey` 缓存的 `TERMSRV/127.0.0.2` 凭据。
@@ -150,6 +164,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File twin\twin-launch2.ps1
 
 验证：`GET /bg-input/twin/ping` 返回 `ok:true` 且 `sessionId` 是 `N`。
 
+要在分身里启动某个程序（带该会话用户的完整环境），复制 `twinsession/launch-app-args.example.txt` 为 `twinsession/launch-app-args.txt`，三行依次填 exe 全路径 / 参数 / 会话 id，然后：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\launch-app-session.ps1 -SessionId N
+```
+
+> 微信这类单实例程序若主桌面已开着，分身里直接启动会被转发过去。先确认主桌面那边没抢着实例，或先关掉再在分身里拉起。
+
 可选：装 5 分钟看门狗自动补拉（只适用于自动探测得到的子会话）：
 
 ```powershell
@@ -168,10 +190,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File twin\twin-install-watchd
 - `PostMessage` 点击对微信等 Qt 自绘界面无效，UIA 也读不到内部元素——用 `real*` 真输入。
 - `PrintWindow` 抓最小化窗口是黑图，先「恢复窗口」（焦点仍会还给你）。
 - `TwinSession` 的 connect 进程必须常驻；退出即断连。
-- 连续 connect/logoff 后 RDP 栈可能残留，卡在 `connected=2 childSid=none`（SSL 阶段断）——跑 `twin/restart-term.ps1` 复位 TermService 再连。
+- 连续 connect/logoff 后 RDP 栈可能残留，卡在 `connected=2 childSid=none`（SSL 阶段断）——跑 `twinsession/restart-term.ps1` 复位 TermService 再连。
 - `WTSLogoffSession(wait=true)` 对已断开会话会挂起；`logoff-fast.ps1` 用 `wait=false` 规避。
 - 给 .NET Framework 的 `csc` 写 `.cs` 只能用 C# 5 语法（`out var` / `?.` / 可空引用类型都不认）；PowerShell 5.1 跑的无 BOM `.ps1` 里别写中文注释，会按 GBK 解码炸掉。
 - 子会话 agent 必须 SYSTEM 启动；普通管理员 `WTSQueryUserToken` 会 1314。非管理员账户装不了 SYSTEM 计划任务。
+- `TwinSession.exe` 若带网络来源标记（Zone.Identifier），提权后用 ShellExecute 启动会弹「打开文件 / 安全警告」，Medium 进程关不掉——`rebuild-elevated.ps1` 用 `CreateProcess`（`UseShellExecute=false`）绕过。
+- 机器重启会丢掉子会话和常驻进程，整套要重建：`rebuild-elevated.ps1` → `restore-fg-elevated.ps1` → `twin-launch2.ps1` 注入 agent。
 - 权限较大，仅在个人机器使用；别把 `x-twin-agent` 令牌暴露到公网。
 
 ## 许可

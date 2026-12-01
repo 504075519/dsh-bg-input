@@ -1,0 +1,6 @@
+# line1: full path to exe to launch in the child session
+# line2: command-line args (may be empty)
+# line3: target child session id
+C:\\Program Files\\Tencent\\Weixin\\Weixin.exe
+
+4
