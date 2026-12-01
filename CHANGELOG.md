@@ -2,6 +2,16 @@
 
 版本号写在 `plugin/package.json` 的 `version` 字段。仓库按语义化版本：新增功能升 minor，修 bug 升 patch。
 
+## v1.3.1 — 2026-12-01
+
+加一个一键修复脚本，把这次现场修分身的整套动作固化下来。
+
+**新增（twinsession/）**
+- `fix-now.ps1`：一次 UAC 提权做完三件事——① `TwinSession.exe` 宿主要是死了就调 `rebuild-elevated.ps1` 重建；② 装/确认 5 分钟宿主守护任务；③ 重建前记下当前前台窗口、结束后还回去（不硬编码任何应用标题）。宿主在的时候只把它的 RDP 窗口最小化。分身黑屏、agent 却还 `/ping` 通的时候跑这个，不用等下一次守护巡检。
+
+**文档**
+- README 目录树补 `fix-now.ps1`；看门狗段落前面加一键修复的用法；版本更新到 v1.3.1。
+
 ## v1.3.0 — 2026-12-01
 
 补上 RDP 宿主的看门狗。之前 agent 有 `twin-watchdog.ps1` 自动补拉，但造会话的 `TwinSession.exe` 宿主进程没有守护——宿主一旦被外部强杀/崩溃，子会话和 agent 还在、前台也没被抢，却没人渲染 RDP 画面，只能手工重建 connect。这次把这一层补上。

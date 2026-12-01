@@ -7,7 +7,7 @@
 
 > 本机自用工具的整理版。Windows 11、PowerShell 5.1、DSH 自带 Node 上验证通过。涉及 SYSTEM 计划任务、`CreateProcessAsUser`、RDP ActiveX，需要管理员权限（静默提权），只在自己的机器上用。
 >
-> 当前版本 **v1.3.0**（见 `plugin/package.json` 与 `CHANGELOG.md`）。
+> 当前版本 **v1.3.1**（见 `plugin/package.json` 与 `CHANGELOG.md`）。
 
 ## 目录结构
 
@@ -32,6 +32,7 @@
 │  ├─ run-system.ps1            # 通用 SYSTEM 启动器（一次性计划任务）
 │  ├─ launch-app-session.ps1    # 在指定子会话用该用户完整环境启动任意 exe
 │  ├─ launch-app-args.example.txt # 上面那个脚本的参数文件模板
+│  ├─ fix-now.ps1               # 一键修复：重建宿主 + 装守护 + 还前台（弹一次 UAC）
 │  ├─ twin-session-guard.ps1    # RDP 宿主守护：宿主掉了自动重连、窗口常驻最小化
 │  ├─ twin-install-session-guard.ps1 # 安装/卸载宿主守护计划任务
 │  ├─ logoff-fast.ps1           # 不挂起地注销残留子会话
@@ -174,7 +175,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\launch-app-s
 
 > 微信这类单实例程序若主桌面已开着，分身里直接启动会被转发过去。先确认主桌面那边没抢着实例，或先关掉再在分身里拉起。
 
-两个看门狗，装的都是 5 分钟计划任务，各管一层：
+分身坏了要马上修、不想等下一个 5 分钟巡检，先跑一键修复（宿主死了就重建、顺手把守护装上、再把你原来的前台还回去，全程只弹一次 UAC）：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File twinsession\fix-now.ps1
+```
+
+平时靠两个看门狗，装的都是 5 分钟计划任务，各管一层：
 
 ```powershell
 # 宿主守护（推荐）：TwinSession.exe 掉了自动重连，RDP 窗口保持最小化，不抢前台
